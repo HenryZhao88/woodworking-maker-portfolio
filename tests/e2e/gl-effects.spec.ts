@@ -72,7 +72,7 @@ test("page change builds photo textures off the main thread, one decode at a tim
       return draw.apply(this, a);
     } as typeof draw;
   });
-  await page.goto("/");
+  await page.goto("/normal");
   await page.getByRole("navigation").getByRole("link", { name: "Wooden Spoon", exact: true }).click();
   await expect(page.locator("[data-photo][data-gl-ready]").first()).toBeAttached({ timeout: 15000 });
   await page.waitForTimeout(1500);

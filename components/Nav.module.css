@@ -52,7 +52,6 @@
   position: relative;
   padding: 6px 0;
 }
-.index { display: inline-block; opacity: 0.5; font-size: 10px; font-weight: 500; transform: translateY(-0.55em); }
 .label { display: inline-block; }
 .link::after {
   content: "";
@@ -86,6 +85,11 @@
   .logo span:last-child { display: none; }
   /* Only the rule shows on phones: give it a thumb-sized hit area. */
   .logo { min-width: 44px; min-height: 44px; }
-  .index { display: none; }
   .link { font-size: 14px; }
+}
+
+@media (max-width: 370px) {
+  .nav ul { gap: 10px; }
+  .link { font-size: 13px; }
+  .logo:hover .logoMark { transform: none; }
 }

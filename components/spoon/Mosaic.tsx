@@ -7,6 +7,7 @@ import { RevealText } from "@/components/RevealText";
 import { Rich } from "@/components/Rich";
 import { gsap, useGSAP, prefersReducedMotion } from "@/lib/gsap";
 import type { ProjectImage, TextBlock } from "@/content/types";
+import { normalHome } from "@/lib/site";
 import styles from "./Mosaic.module.css";
 
 /** Closing reflection; every photo from the project drifts in from depth and settles into a grid. */
@@ -60,7 +61,7 @@ export function Mosaic({ impression, images }: { impression: TextBlock; images: 
       </div>
       <div className={styles.end}>
         <span className={styles.rule} aria-hidden />
-        <Link href="/" className={styles.back}>
+        <Link href={normalHome} className={styles.back}>
           Back to home
         </Link>
       </div>

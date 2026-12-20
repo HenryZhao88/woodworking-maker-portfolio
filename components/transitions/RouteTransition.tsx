@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { gsap, ScrollTrigger, prefersReducedMotion } from "@/lib/gsap";
 import { useLenis } from "@/components/SmoothScroll";
 import { sceneForPath, useScene } from "@/components/gl/sceneStore";
+import { normalHome } from "@/lib/site";
 
 type Ctx = { navigateWithTransition(href: string, sourceEl?: HTMLElement): Promise<void> };
 const TransitionContext = createContext<Ctx>({ navigateWithTransition: async () => {} });
@@ -19,7 +20,7 @@ export const isMorphTarget = (el: Element | null) => {
 const OUT = 0.5;
 const FLY = 1.05;
 
-const titleIdFor = (href: string) => (href === "/" ? "site-title-hero" : "page-title");
+const titleIdFor = (href: string) => (href === normalHome ? "site-title-hero" : "page-title");
 
 function visibleRect(el: Element | null) {
   if (!el) return null;
@@ -141,9 +142,9 @@ export function RouteTransitionProvider({ children }: { children: ReactNode }) {
       // 1. Capture sources while the old page is still on screen.
       const label = sourceEl?.querySelector<HTMLElement>("[data-flip-id]") ?? sourceEl ?? null;
       const labelRect = visibleRect(label);
-      const heroTitle = from === "/" ? document.querySelector<HTMLElement>('[data-flip-id="site-title-hero"]') : null;
+      const heroTitle = from === normalHome ? document.querySelector<HTMLElement>('[data-flip-id="site-title-hero"]') : null;
       const heroRect = visibleRect(heroTitle);
-      const logoRect = href === "/" ? visibleRect(logo) : null;
+      const logoRect = href === normalHome ? visibleRect(logo) : null;
 
       const targetId = titleIdFor(href);
       morphTargets.clear();
@@ -219,7 +220,7 @@ export function RouteTransitionProvider({ children }: { children: ReactNode }) {
       const a = (e.target as HTMLElement).closest<HTMLAnchorElement>("a[href]");
       if (!a || a.target === "_blank" || a.hasAttribute("download")) return;
       const url = new URL(a.href, window.location.href);
-      if (url.origin !== window.location.origin || url.hash) return;
+      if (url.origin !== window.location.origin || url.hash || url.pathname === "/") return;
       e.preventDefault();
       if (url.pathname === window.location.pathname) {
         lenis?.scrollTo(0);

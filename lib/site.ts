@@ -6,6 +6,7 @@ export const siteUrl =
   (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000");
 
 export const siteName = "Maker Portfolio";
+export const normalHome = "/normal";
 
 /** Per-page title, description, canonical link and share card, kept in one shape so no page forgets one. */
 export function pageMeta({ title, description, path }: { title?: string; description: string; path: string }): Metadata {

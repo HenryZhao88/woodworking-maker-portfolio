@@ -1,7 +1,13 @@
 import Link from "next/link";
 import { RevealText } from "@/components/RevealText";
 import { getProject } from "@/content/projects";
+import { normalHome, pageMeta } from "@/lib/site";
 import styles from "./home.module.css";
+
+export const metadata = pageMeta({
+  path: normalHome,
+  description: "Explore Henry Zhao's fall 2026 woodworking portfolio and see how a block of wood became a spoon.",
+});
 
 export default function Home() {
   const spoon = getProject("wooden-spoon")!;

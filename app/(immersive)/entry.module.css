@@ -1,0 +1,34 @@
+.world {
+  isolation: isolate;
+  --paper: #f7f2ec;
+  --red: #ff6d52;
+  --bar-h: clamp(70px, 10vh, 110px);
+  --gutter: clamp(22px, 3.35vw, 80px);
+  color: var(--paper);
+  background: #080609;
+}
+
+.world :focus-visible { outline-color: var(--paper); }
+.world ::selection { color: white; background: #bb2b19; }
+
+@media (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .world:has(> [data-cursor]:not([hidden])) { cursor: none; }
+  .world :is(a,button,summary) { cursor: pointer; }
+}
+
+/* The avatar link in the Fun bar, back to the version chooser. */
+.author {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.author::before {
+  content: "";
+  width: 32px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: url("/img/projects/wooden-spoon/favorite-256.webp") center 30% / cover;
+}
+@media (max-width: 700px) {
+  .author::before { width: 25px; }
+}

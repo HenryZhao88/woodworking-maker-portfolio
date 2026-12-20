@@ -1,0 +1,52 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: #080609;
+}
+
+.backdrop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("/embers.webp") center / auto min(100dvh, 92vw) no-repeat;
+  mask-image: linear-gradient(transparent,black 9%, black 91%,transparent);
+  height: min(100dvh,92vw);
+  margin: auto;
+}
+
+.backdrop canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: block;
+  opacity: 0;
+  transition: opacity .45s ease;
+}
+
+.cursor {
+  position: fixed;
+  left: -18px;
+  top: -18px;
+  width: 36px;
+  height: 36px;
+  border: 1px solid #ffffffa8;
+  box-shadow: 0 0 3px #0009;
+  border-radius: 50%;
+  z-index: 40;
+  pointer-events: none;
+}
+
+.cursor::before {
+  content: "";
+  position: absolute;
+  inset: 13px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 0 3px #000c;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .backdrop canvas { transition: none; }
+  .cursor { display: none; }
+}

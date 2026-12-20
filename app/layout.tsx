@@ -1,15 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
-import { Nav } from "@/components/Nav";
-import { SmoothScroll } from "@/components/SmoothScroll";
-import { LightboxProvider } from "@/components/Lightbox";
-import { QualityGate } from "@/components/QualityGate";
-import { SceneCanvas } from "@/components/gl/SceneCanvas";
-import { SceneDriver } from "@/components/gl/SceneDriver";
-import { RouteTransitionProvider } from "@/components/transitions/RouteTransition";
-import { Loader } from "@/components/Loader";
-import { DevEditor } from "@/components/DevEditor";
 import { pageMeta, siteUrl } from "@/lib/site";
 
 // Switzer (Fontshare, free licence): one Swiss sans for titles, text and UI.
@@ -44,28 +35,16 @@ export const metadata: Metadata = {
   ...pageMeta({ path: "/", description: "Henry Zhao's woodworking portfolio from fall 2026: a spoon carved from one block of wood, shown from the first drawing to the oil finish." }),
 };
 
-export const viewport: Viewport = { themeColor: "#0e0b08" };
+export const viewport: Viewport = { themeColor: "#080609" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${switzer.variable} ${zodiak.variable} ${boska.variable}`}>
+    <html lang="en" data-scroll-behavior="smooth" className={`${switzer.variable} ${zodiak.variable} ${boska.variable}`}>
       <body>
         <a href="#main" className="skip-link">
           Skip to content
         </a>
-        <SmoothScroll>
-          <QualityGate />
-          <Loader />
-          <SceneCanvas />
-          <SceneDriver />
-          <RouteTransitionProvider>
-            <LightboxProvider>
-              <Nav />
-              {children}
-            </LightboxProvider>
-            <DevEditor />
-          </RouteTransitionProvider>
-        </SmoothScroll>
+        {children}
       </body>
     </html>
   );

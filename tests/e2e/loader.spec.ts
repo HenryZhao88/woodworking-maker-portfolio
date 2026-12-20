@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 
 test("loader shows on first load, then hands off once everything is ready", async ({ page }) => {
   const t0 = Date.now();
-  await page.goto("/");
+  await page.goto("/normal");
   await expect(page.locator("[data-loader]")).toBeVisible();
   await page.waitForSelector("html[data-loader-done]", { state: "attached", timeout: 16000 });
   const elapsed = Date.now() - t0;
@@ -13,7 +13,7 @@ test("loader shows on first load, then hands off once everything is ready", asyn
 });
 
 test("loader does not reappear on client-side navigation", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/normal");
   await page.waitForSelector("html[data-loader-done]", { state: "attached", timeout: 16000 });
   await page.getByRole("navigation").getByRole("link", { name: "Wooden Spoon", exact: true }).click();
   await expect(page).toHaveURL(/wooden-spoon/);
@@ -34,7 +34,7 @@ test("a never-loading image cannot hang the loader past the hard cap", async ({ 
 });
 
 test("warm-up frame time is measured in sane units (ms per frame)", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/normal");
   await page.waitForSelector("html[data-loader-done]", { state: "attached", timeout: 16000 });
   const ms = await page.evaluate(() => (window as unknown as { __bootStats: { warmupFrameMs?: number } }).__bootStats.warmupFrameMs);
   expect(ms).toBeGreaterThan(1);

@@ -29,6 +29,14 @@
 .name { font-family: var(--font-accent), serif; font-style: italic; text-transform: none; letter-spacing: 0; font-size: 20px; color: var(--fg); }
 .pct { font-family: var(--font-display), sans-serif; font-weight: 500; font-size: clamp(40px, 6vw, 88px); letter-spacing: -0.05em; font-variant-numeric: tabular-nums; color: var(--fg); line-height: 1; position: absolute; left: 50%; transform: translateX(-50%); top: -2px; }
 
+/* The Fun version's loader: the same board on the scene's near-black, with a red-hot line. */
+.loader[data-palette="inferno"] .top,
+.loader[data-palette="inferno"] .bottom { background: #080609; }
+.loader[data-palette="inferno"] .line { background: rgba(255, 77, 22, 0.18); }
+.loader[data-palette="inferno"] .bar { background: #ff4d16; box-shadow: 0 0 14px rgba(255, 77, 22, 0.75); }
+.loader[data-palette="inferno"] .name,
+.loader[data-palette="inferno"] .pct { color: #fff1e6; }
+
 /* Phones: the percentage sits above the gold line so it never collides with the name. */
 @media (max-width: 767px) {
   .pct { top: auto; bottom: calc(100% + 34px); }

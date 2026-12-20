@@ -27,7 +27,7 @@ test("with WebGL, photos are mirrored as GL planes", async ({ page }) => {
 test("ChromeOS user agent gets the lite tier", async ({ browser, baseURL }) => {
   const ctx = await browser.newContext({ userAgent: "Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36" });
   const page = await ctx.newPage();
-  await page.goto(`${baseURL}/`);
+  await page.goto(`${baseURL}/normal`);
   await expect(page.locator("html")).toHaveAttribute("data-quality", "lite");
   await ctx.close();
 });

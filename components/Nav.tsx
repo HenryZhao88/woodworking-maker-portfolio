@@ -2,10 +2,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { projects } from "@/content/projects";
+import { normalHome } from "@/lib/site";
 import styles from "./Nav.module.css";
 
 const items = [
-  { href: "/", label: "Home" },
+  { href: normalHome, label: "Home" },
   ...projects.map((p) => ({ href: `/${p.slug}`, label: p.navLabel })),
 ];
 
@@ -16,7 +17,7 @@ export function Nav() {
       <div className={styles.scrim} aria-hidden />
       <header className={styles.bar}>
         <Link
-          href="/"
+          href={normalHome}
           className={styles.logo}
           data-flip-id="site-title"
           aria-label="Maker Portfolio, home"
@@ -26,11 +27,9 @@ export function Nav() {
         </Link>
         <nav className={styles.nav} aria-label="Main">
           <ul>
-            {items.map((item, i) => {
+            {items.map((item) => {
               const active =
-                item.href === "/"
-                  ? pathname === "/"
-                  : pathname.startsWith(item.href);
+                item.href === normalHome ? pathname === normalHome : pathname.startsWith(item.href);
               return (
                 <li key={item.href}>
                   <Link
@@ -39,9 +38,6 @@ export function Nav() {
                     className={styles.link}
                     data-nav-href={item.href}
                   >
-                    <span className={styles.index} aria-hidden>
-                      {String(i).padStart(2, "0")}
-                    </span>
                     <span
                       className={styles.label}
                       data-flip-id={`nav-${item.href}`}
@@ -52,6 +48,9 @@ export function Nav() {
                 </li>
               );
             })}
+            <li>
+              <Link href="/" className={styles.link}>Versions</Link>
+            </li>
           </ul>
         </nav>
       </header>

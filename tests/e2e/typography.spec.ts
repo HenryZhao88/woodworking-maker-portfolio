@@ -4,7 +4,7 @@ const fam = (page: import("@playwright/test").Page, sel: string) =>
   page.locator(sel).first().evaluate((el) => getComputedStyle(el).fontFamily + "|" + getComputedStyle(el).fontStyle);
 
 test("type system: Switzer for titles and text, Zodiak italic as the accent voice", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/normal");
   expect(await fam(page, "h1")).toMatch(/switzer/i);
   expect(await fam(page, "body")).toMatch(/switzer/i);
   expect(await fam(page, '[data-flip-id="site-title"]')).toMatch(/switzer.*\|normal/i);
@@ -23,7 +23,7 @@ test("process stage names and the overall-view counter use Boska, upright", asyn
 });
 
 test("no monospace UI text anywhere: nav and labels use Switzer in normal case", async ({ page }) => {
-  for (const url of ["/", "/wooden-spoon"]) {
+  for (const url of ["/normal", "/wooden-spoon"]) {
     await page.goto(url);
     const mono = await page.evaluate(() =>
       [...document.querySelectorAll<HTMLElement>("body *")]
@@ -33,7 +33,7 @@ test("no monospace UI text anywhere: nav and labels use Switzer in normal case",
     );
     expect(mono, url).toEqual([]);
   }
-  await page.goto("/");
+  await page.goto("/normal");
   const link = page.getByRole("navigation").getByRole("link", { name: "Wooden Spoon", exact: true });
   expect(await link.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/switzer/i);
   expect(await link.evaluate((el) => getComputedStyle(el).textTransform)).toBe("none");

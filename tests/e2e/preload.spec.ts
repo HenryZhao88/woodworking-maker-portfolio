@@ -7,7 +7,7 @@ test("first visit to Home preloads every photo the spoon page will show (and pre
     const u = new URL(r.url());
     if (u.pathname.startsWith("/img/")) fetched.add(u.pathname + u.search);
   });
-  await page.goto("/"); // waits for the loader to hand off
+  await page.goto("/normal"); // waits for the loader to hand off
   const duringLoader = new Set(fetched);
   await page.getByRole("navigation").getByRole("link", { name: "Wooden Spoon", exact: true }).click();
   await expect(page).toHaveURL(/\/wooden-spoon$/);
@@ -24,7 +24,7 @@ test("first visit to Home preloads every photo the spoon page will show (and pre
 });
 
 raw("the loading screen shows an animated ASCII fire", async ({ page }) => {
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto("/normal", { waitUntil: "domcontentloaded" });
   const fire = page.locator("[data-loader] canvas[data-fire][data-running]");
   await rawExpect(fire).toBeVisible({ timeout: 5000 });
   // Read the canvas pixels directly (instant), twice, a few frames apart.
@@ -56,7 +56,7 @@ test("photos are never downloaded twice: texture builds after a page change are 
   cdp.on("Network.responseReceived", (e) => {
     if (fetches.has(e.requestId) && !e.response.fromDiskCache && !e.response.fromPrefetchCache && !e.response.fromServiceWorker) fromNetwork.add(fetches.get(e.requestId)!);
   });
-  await page.goto("/");
+  await page.goto("/normal");
   navigated = true;
   await page.getByRole("navigation").getByRole("link", { name: "Wooden Spoon", exact: true }).click();
   await expect(page.locator("[data-photo][data-gl-ready]").first()).toBeAttached({ timeout: 15000 });

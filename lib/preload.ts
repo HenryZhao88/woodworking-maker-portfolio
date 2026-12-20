@@ -1,5 +1,6 @@
 import type { Project, ProjectImage } from "@/content/types";
 import { PHOTO_SIZES } from "./photoSizes";
+import { normalHome } from "./site";
 
 export type PreloadImage = { src: string; width: number; height: number; sizes: string };
 
@@ -41,5 +42,5 @@ export function sitePreloads(projects: Project[], currentPath: string): PreloadI
 
 /** Routes to prefetch (their code and data) so navigating there is instant. */
 export function otherRoutes(projects: Project[], currentPath: string): string[] {
-  return ["/", ...projects.map(pathOf)].filter((r) => r !== currentPath);
+  return [normalHome, ...projects.map(pathOf)].filter((r) => r !== currentPath);
 }

@@ -33,7 +33,7 @@ test("reduced motion: every heading and photo is visible after scrolling through
 raw.describe("reduced motion, first paint", () => {
   raw.use({ reducedMotion: "reduce" });
   raw("no loading screen: the page is readable on first paint", async ({ page }) => {
-  await page.goto("/", { waitUntil: "commit" });
+  await page.goto("/normal", { waitUntil: "commit" });
   await page.waitForSelector("h1", { state: "attached" });
   // Before any script runs, the loader must already be out of the way.
   expect(await page.locator("[data-loader]").isVisible(), "loader covers the first paint").toBe(false);
@@ -42,7 +42,7 @@ raw.describe("reduced motion, first paint", () => {
   });
 });
 
-for (const path of ["/", "/wooden-spoon"]) {
+for (const path of ["/normal", "/wooden-spoon"]) {
   test(`reduced motion: all text on ${path} is visible at once, without waiting for scroll`, async ({ page }) => {
     await page.goto(path);
     await page.waitForTimeout(800);
@@ -68,7 +68,7 @@ test("reduced motion: no pinned section adds more than one viewport of scroll", 
 });
 
 test("reduced motion: navigation still works without the morph", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/normal");
   await page.getByRole("navigation").getByRole("link", { name: "Wooden Spoon", exact: true }).click();
   await expect(page).toHaveURL(/wooden-spoon/);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -81,7 +81,7 @@ test("photos are labelled buttons for assistive tech", async ({ page }) => {
 });
 
 test("headings keep clean accessible names after letter-splitting", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/normal");
   await expect(page.getByRole("heading", { level: 1, name: "Maker Portfolio" })).toBeVisible();
   await page.goto("/wooden-spoon");
   await expect(page.getByRole("heading", { level: 1, name: "Wooden Spoon" })).toBeVisible();

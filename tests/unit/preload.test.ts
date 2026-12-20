@@ -19,13 +19,13 @@ describe("site preloading", () => {
   });
 
   it("from Home, preloads the spoon page's photos and prefetches the other routes", () => {
-    expect(sitePreloads(projects, "/").length).toBe(pagePhotos(spoon).length);
-    expect(otherRoutes(projects, "/").sort()).toEqual(["/cutting-board", "/wooden-spoon"]);
+    expect(sitePreloads(projects, "/normal").length).toBe(pagePhotos(spoon).length);
+    expect(otherRoutes(projects, "/normal").sort()).toEqual(["/cutting-board", "/wooden-spoon"]);
   });
 
   it("on the spoon page itself, its photos are not preloaded twice", () => {
     expect(sitePreloads(projects, "/wooden-spoon")).toEqual([]);
-    expect(otherRoutes(projects, "/wooden-spoon").sort()).toEqual(["/", "/cutting-board"]);
+    expect(otherRoutes(projects, "/wooden-spoon").sort()).toEqual(["/cutting-board", "/normal"]);
   });
 
   it("the mosaic shows each photo once even if two sections share it", () => {

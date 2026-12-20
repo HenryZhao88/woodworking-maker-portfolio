@@ -1,6 +1,7 @@
 "use client";
 import { create } from "zustand";
 import type { QualityTier } from "@/lib/quality";
+import { normalHome } from "@/lib/site";
 
 export type SceneName = "home" | "spoon" | "blank";
 
@@ -21,4 +22,4 @@ export const useScene = create<SceneState>((set) => ({
   setScene: (scene) => set({ scene }),
 }));
 
-export const sceneForPath = (path: string): SceneName => (path === "/" ? "home" : path.startsWith("/wooden-spoon") ? "spoon" : "blank");
+export const sceneForPath = (path: string): SceneName => (path === normalHome ? "home" : path.startsWith("/wooden-spoon") ? "spoon" : "blank");

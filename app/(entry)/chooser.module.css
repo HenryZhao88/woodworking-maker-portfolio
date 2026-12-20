@@ -1,0 +1,171 @@
+.chooser {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(40px, 7vh, 72px);
+  min-height: 100svh;
+  padding: 32px 20px;
+  color: #f4eee6;
+  background: #000;
+}
+
+.title {
+  text-align: center;
+}
+.title h1 {
+  margin: 0;
+  font-size: clamp(15px, 1.1vw, 18px);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.title p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: rgba(244, 238, 230, 0.45);
+}
+
+.versions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: clamp(16px, 2.6vw, 40px);
+}
+.option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  --tone: #ff4d16;
+  --ink: #1c0603;
+  --glow: rgba(255, 77, 22, 0.42);
+  /* A white-hot core where the pointer came in, burning out to deep red at the rim. */
+  --flood: radial-gradient(circle, #fff6dc 0%, #ffcf6e 9%, #ff9a2e 18%, #ff4d16 32%, #d81d0b 50%, #8a1008 72%);
+}
+.normal {
+  --tone: var(--gold);
+  --ink: #15110b;
+  --glow: rgba(200, 174, 116, 0.32);
+  --flood: radial-gradient(circle, #f1e3bd 0%, #dcc58f 22%, var(--gold) 45%, var(--gold-deep) 78%);
+}
+
+.pill {
+  --dx: 0;
+  --dy: 0;
+  --x: 50%;
+  --y: 120%;
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  justify-content: center;
+  min-width: clamp(150px, 15vw, 220px);
+  padding: clamp(18px, 1.9vw, 26px) clamp(36px, 3.6vw, 56px);
+  overflow: hidden;
+  /* The outline is an inset shadow, not a border, so the flood covers it edge to edge. */
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgba(244, 238, 230, 0.22);
+  color: inherit;
+  font-size: clamp(22px, 2vw, 30px);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  text-decoration: none;
+  transform: translate(calc(var(--dx) * 16px), calc(var(--dy) * 12px));
+  transition:
+    transform 0.7s var(--ease-out),
+    box-shadow 0.6s ease,
+    color 0.35s ease;
+}
+
+/* The flood: a disc that grows from where the pointer entered and shrinks toward where it left. */
+.fill {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  z-index: -1;
+  width: 260%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--flood);
+  transform: translate(-50%, -50%) scale(0);
+  transition: transform 0.65s var(--ease-out);
+  pointer-events: none;
+}
+
+/* The label rolls up and a copy rolls in under it, nudged a little further than the pill by the pointer. */
+.roll {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.08em;
+  transform: translate(calc(var(--dx) * 8px), calc(var(--dy) * 6px));
+  transition: transform 0.7s var(--ease-out);
+}
+.face {
+  display: block;
+  transition: transform 0.55s var(--ease-out);
+}
+.face + .face {
+  position: absolute;
+  inset: 0;
+  transform: translateY(110%);
+}
+
+.note {
+  margin: 0;
+  max-width: 24ch;
+  text-wrap: balance;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+  color: rgba(244, 238, 230, 0.42);
+  transition: color 0.4s ease, transform 0.6s var(--ease-out);
+}
+
+.pill:hover,
+.pill:focus-visible {
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px transparent, 0 0 34px var(--glow), 0 0 110px var(--glow);
+}
+.pill:hover .fill,
+.pill:focus-visible .fill {
+  transform: translate(-50%, -50%) scale(1);
+}
+.pill:hover .face,
+.pill:focus-visible .face {
+  transform: translateY(-110%);
+}
+.pill:hover .face + .face,
+.pill:focus-visible .face + .face {
+  transform: translateY(0);
+}
+.option:has(.pill:hover, .pill:focus-visible) .note {
+  color: var(--tone);
+  transform: translateY(3px);
+}
+.pill:active {
+  transform: translate(calc(var(--dx) * 16px), calc(var(--dy) * 12px)) scale(0.96);
+}
+.pill:focus-visible {
+  outline: 2px solid var(--tone);
+  outline-offset: 5px;
+}
+
+/* The Fun pill's flood flickers a little while it is lit, like a coal being breathed on. */
+.fun .pill:hover .fill {
+  animation: flicker 1.8s ease-in-out 0.65s infinite;
+}
+@keyframes flicker {
+  0%, 100% { filter: brightness(1) saturate(1); }
+  30% { filter: brightness(1.12) saturate(1.15); }
+  55% { filter: brightness(0.94) saturate(1); }
+  75% { filter: brightness(1.08) saturate(1.1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pill, .roll, .note { transform: none !important; transition: color 0.2s ease; }
+  .fill { transition: none; }
+  .face { transition: none; }
+  .fun .pill:hover .fill { animation: none; }
+}
