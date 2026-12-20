@@ -409,7 +409,10 @@ export function mountScene(
     const lastZ = camera.position.z;
     let following = 0;
     if (tour) tour.world.visible = !!renderStory && p > 0.9;
-    if (tour && renderStory) following = tour.update(p, d, camera, offset, aperture, vertical);
+    if (tour && renderStory) {
+      following = tour.update(p, d, camera, offset, aperture, vertical);
+      lift(dt);
+    }
     else {
       camera.position.set(1.38 * x, 1.18 * y, 10);
       camera.lookAt(-x * 0.24, -y * 0.24 - vertical, 0);
@@ -472,6 +475,8 @@ export function mountScene(
     renderer.setRenderTarget(null);
     renderer.render(composite, screenCamera);
     drag.multiplyScalar(Math.exp(-10 * dt));
+    // The camera moves on scroll too, so what's under the pointer is checked every frame.
+    if (tour) highlight();
   }
 
   function resize() {
@@ -503,7 +508,82 @@ export function mountScene(
 
   const next = new THREE.Vector2();
   const delta = new THREE.Vector2();
+  // The build photos in the flight are clickable: a click opens that photo's notes (the same
+  // description as on the Normal site). Hovering one lights its frame and shows a pointer.
+  const picker = new THREE.Raycaster();
+  const pick = new THREE.Vector2();
+  const hover = { x: -1, y: -1, down: { x: 0, y: 0 } };
+  let lit: THREE.Object3D | null = null;
+  const shown = (item: THREE.Object3D) => {
+    for (let o: THREE.Object3D | null = item; o; o = o.parent) if (!o.visible) return false;
+    return true;
+  };
+  function photoAt(x: number, y: number) {
+    if (!tour || !driver.current || x < 0) return null;
+    const box = canvas.getBoundingClientRect();
+    pick.set(((x - box.left) / box.width) * 2 - 1, -((y - box.top) / box.height) * 2 + 1);
+    picker.setFromCamera(pick, camera);
+    let hit: THREE.Object3D | null | undefined = picker.intersectObjects(tour.photos.filter(shown), true)[0]?.object;
+    while (hit && !hit.userData.photo) hit = hit.parent;
+    return hit ?? null;
+  }
+  const interactive = (target: EventTarget | null) =>
+    target instanceof Element && !!target.closest("a, button, dialog, summary, input, select, textarea, label");
+  function highlight() {
+    const next = photoAt(hover.x, hover.y);
+    if (next === lit) return;
+    lit = next;
+    document.documentElement.style.cursor = next ? "pointer" : "";
+  }
+  // Hovered photos ease forward: a touch larger, a touch brighter, the frame warming up.
+  const restEdge = new THREE.Color(0xff6839);
+  const warmEdge = new THREE.Color(0xffc79a);
+  function lift(dt: number) {
+    for (const photo of tour!.photos) {
+      const h = (photo.userData.hover = THREE.MathUtils.damp(photo.userData.hover ?? 0, photo === lit ? 1 : 0, 6, dt));
+      if (h < 1e-4) continue;
+      const eased = h * h * (3 - 2 * h);
+      photo.scale.multiplyScalar(1 + 0.05 * eased);
+      (photo.material as THREE.MeshBasicMaterial).color.setScalar(1 + 0.14 * eased);
+      (photo.userData.edge as THREE.MeshBasicMaterial).color.lerpColors(restEdge, warmEdge, eased);
+    }
+  }
+  // Where a photo sits on screen, so the notes can open out of it.
+  const corner = new THREE.Vector3();
+  function screenRect(photo: THREE.Mesh) {
+    const box = canvas.getBoundingClientRect();
+    const { min, max } = photo.geometry.boundingBox ?? (photo.geometry.computeBoundingBox(), photo.geometry.boundingBox!);
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    for (const [x, y] of [[min.x, min.y], [max.x, min.y], [min.x, max.y], [max.x, max.y]]) {
+      corner.set(x, y, 0);
+      photo.localToWorld(corner).project(camera);
+      const sx = box.left + ((corner.x + 1) / 2) * box.width;
+      const sy = box.top + ((1 - corner.y) / 2) * box.height;
+      left = Math.min(left, sx);
+      right = Math.max(right, sx);
+      top = Math.min(top, sy);
+      bottom = Math.max(bottom, sy);
+    }
+    return { left, top, width: right - left, height: bottom - top };
+  }
+  function track(e: PointerEvent) {
+    if (e.type === "pointerdown") hover.down = { x: e.clientX, y: e.clientY };
+    const over = e.pointerType === "mouse" && !interactive(e.target);
+    hover.x = over ? e.clientX : -1;
+    hover.y = over ? e.clientY : -1;
+  }
+  function choose(e: MouseEvent) {
+    // A drag or a tap on the page's own controls isn't a pick.
+    if (interactive(e.target) || Math.hypot(e.clientX - hover.down.x, e.clientY - hover.down.y) > 8) return;
+    const photo = photoAt(e.clientX, e.clientY) as THREE.Mesh | null;
+    if (photo)
+      window.dispatchEvent(
+        new CustomEvent("flight:photo", { detail: { ...photo.userData.photo, from: screenRect(photo) } }),
+      );
+  }
+
   function move(e: PointerEvent) {
+    track(e);
     next.set(e.clientX / width, 1 - e.clientY / height);
     const tap = e.type === "pointerdown";
     if (pointer.x < 0 || tap) pointer.copy(next);
@@ -513,6 +593,7 @@ export function mountScene(
     pointer.copy(next);
   }
   function leave() {
+    hover.x = hover.y = -1;
     target.set(0, 0);
     pointer.set(-2, -2);
   }
@@ -547,6 +628,7 @@ export function mountScene(
     window.addEventListener("pointerdown", move);
     window.addEventListener("pointerup", release);
     window.addEventListener("pointercancel", leave);
+    window.addEventListener("click", choose);
     document.documentElement.addEventListener("pointerleave", leave);
   }
   document.addEventListener("visibilitychange", activity);
@@ -560,6 +642,8 @@ export function mountScene(
     window.removeEventListener("pointerdown", move);
     window.removeEventListener("pointerup", release);
     window.removeEventListener("pointercancel", leave);
+    window.removeEventListener("click", choose);
+    document.documentElement.style.cursor = "";
     document.documentElement.removeEventListener("pointerleave", leave);
     document.removeEventListener("visibilitychange", activity);
     canvas.removeEventListener("webglcontextlost", lost);

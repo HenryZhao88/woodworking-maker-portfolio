@@ -130,6 +130,20 @@
   background: #050306bb;
   backdrop-filter: blur(14px);
 }
+/* The backdrop dims in on the same slow-fast-slow curve as the opening. */
+.notes[open]::backdrop {
+  transition: opacity 0.8s cubic-bezier(0.65, 0, 0.35, 1);
+}
+@starting-style {
+  .notes[open]::backdrop {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .notes[open]::backdrop {
+    transition: none;
+  }
+}
 .track .close {
   display: block;
   position: sticky;

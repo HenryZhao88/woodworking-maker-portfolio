@@ -5,9 +5,17 @@ import { useState } from "react";
 import type { ProcessStage } from "@/content/types";
 import styles from "./fun.module.css";
 
-export function ProcessDeck({ stages, initial = 0 }: { stages: ProcessStage[]; initial?: number }) {
+export function ProcessDeck({
+  stages,
+  initial = 0,
+  initialPhoto = 0,
+}: {
+  stages: ProcessStage[];
+  initial?: number;
+  initialPhoto?: number;
+}) {
   const [stageIndex, setStageIndex] = useState(initial);
-  const [photoIndex, setPhotoIndex] = useState(0);
+  const [photoIndex, setPhotoIndex] = useState(initialPhoto);
   const stage = stages[stageIndex];
   const photo = stage.images[photoIndex];
 
@@ -18,7 +26,7 @@ export function ProcessDeck({ stages, initial = 0 }: { stages: ProcessStage[]; i
 
   return (
     <div className={styles.deck}>
-      <div className={styles.stageList} role="group" aria-label="Build stages">
+      <div className={styles.stageList} role="group" aria-label="Build stages" data-notes-reveal>
         {stages.map(({ label }, index) => (
           <button
             key={label}
@@ -35,7 +43,7 @@ export function ProcessDeck({ stages, initial = 0 }: { stages: ProcessStage[]; i
         ))}
       </div>
       <div className={styles.stagePanel} id="build-stage" data-portrait={photo.height > photo.width}>
-        <div className={styles.photoControls}>
+        <div className={styles.photoControls} data-notes-reveal>
           <h3>{stage.label}</h3>
           {stage.images.length > 1 && (
             <div className={styles.thumbs} role="group" aria-label={`${stage.label} photos`}>
@@ -55,16 +63,16 @@ export function ProcessDeck({ stages, initial = 0 }: { stages: ProcessStage[]; i
         </div>
         <figure className={styles.stageFigure}>
           <div className={styles.stageFrame}>
-            <Image key={photo.src} src={photo.src} alt="" fill sizes="(max-width: 760px) 90vw, 57vw" />
+            <Image key={photo.src} src={photo.src} alt="" fill sizes="(max-width: 760px) 90vw, 57vw" data-stage-photo />
           </div>
-          <figcaption aria-live="polite">
+          <figcaption aria-live="polite" data-notes-reveal>
             <span>{photo.alt}</span>
             <span>
               {photoIndex + 1} / {stage.images.length}
             </span>
           </figcaption>
         </figure>
-        <div className={styles.stageNotes}>
+        <div className={styles.stageNotes} data-notes-reveal>
           <p>{stage.when}</p>
           <p>{stage.caption}</p>
         </div>

@@ -108,8 +108,14 @@ function timber() {
   });
 }
 
+// Which build photo a print shows: the stage, and the photo within it.
+export type PhotoRef = { stage: number; photo: number };
+/** A photo picked in the flight, with where it was on screen when clicked. */
+export type PhotoPick = PhotoRef & { from: { left: number; top: number; width: number; height: number } };
+
 // Project photos are actual surfaces in the flight path, with their original proportions.
-function print(image: ProjectImage, height: number, loads: Promise<unknown>[]) {
+// Each one is tagged with the photo it shows, so a click on it can open that photo's notes.
+function print(image: ProjectImage, height: number, loads: Promise<unknown>[], ref: PhotoRef) {
   let settle!: (value?: unknown) => void;
   loads.push(new Promise((resolve) => (settle = resolve)));
   // A missing photo must not hold up the loader: it settles either way.
@@ -126,6 +132,7 @@ function print(image: ProjectImage, height: number, loads: Promise<unknown>[]) {
   );
   edge.position.z = -0.052;
   print.add(edge);
+  print.userData = { photo: ref, edge: edge.material };
   return print;
 }
 
@@ -186,15 +193,16 @@ export function workshop(random: () => number, time: THREE.IUniform<number>, lit
   const spoon = new THREE.Mesh(carvedSpoon(), wood);
   const project = getProject("wooden-spoon")!;
   const stages = project.process!.stages;
-  const plan = print(stages[0].images[0], 4.7, loads);
+  const plan = print(stages[0].images[0], 4.7, loads, { stage: 0, photo: 0 });
   plan.position.set(0, 0, -31);
   // The drilled block opens the build, before any carving.
-  const frame = print(stages[0].images[1], 6, loads);
+  const frame = print(stages[0].images[1], 6, loads, { stage: 0, photo: 1 });
   frame.position.set(0.3, 0.32, -57);
   const carousel = new THREE.Group();
   carousel.position.set(0, 0, -80);
   const prints = stages.map(({ images }, i) => {
-    const photo = print(images[[0, 1, 1, 2, 0][i]], 3.95, loads);
+    const shown = [0, 1, 1, 2, 0][i];
+    const photo = print(images[shown], 3.95, loads, { stage: i, photo: shown });
     carousel.add(photo);
     return photo;
   });
@@ -280,5 +288,5 @@ export function workshop(random: () => number, time: THREE.IUniform<number>, lit
   }
   // Every photo in the flight has loaded (or failed).
   const loaded = Promise.all(loads).then(() => undefined);
-  return { world, update, dispose, loaded };
+  return { world, update, dispose, loaded, photos: [plan, frame, ...prints] };
 }

@@ -1,8 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { FlightContext } from "@/components/embers/EmberField";
+import type { PhotoPick } from "@/components/embers/workshop";
+import imageLoader from "@/lib/imageLoader";
+import { playOpening, type Rect } from "./opening";
 import { chapters, duration, photoStops } from "@/components/embers/timeline";
 import { getProject } from "@/content/projects";
 import { ChapterNav } from "./ChapterNav";
@@ -92,6 +96,9 @@ export function Flight({ children }: { children: ReactNode }) {
 function Journey({ driverRef }: { driverRef: NonNullable<React.ContextType<typeof FlightContext>> }) {
   const [index, setIndex] = useState(0);
   const [notes, setNotes] = useState<number | null>(null);
+  const [notesPhoto, setNotesPhoto] = useState(0);
+  // Finishes the opening animation early (when the notes close mid-flight).
+  const settle = useRef<() => void>(() => {});
   const dialog = useRef<HTMLDialogElement>(null);
   const caption = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLElement>(null);
@@ -131,10 +138,34 @@ function Journey({ driverRef }: { driverRef: NonNullable<React.ContextType<typeo
     };
   }, [driverRef]);
 
-  function openNotes(initial: number) {
-    setNotes(initial);
-    dialog.current?.showModal();
+  function openNotes(initial: number, photo = 0, from: Rect | null = null) {
+    const box = dialog.current;
+    if (!box || box.open) return;
+    // Render the notes now, so the opening can measure where the photo lands.
+    flushSync(() => {
+      setNotes(initial);
+      setNotesPhoto(photo);
+    });
+    box.showModal();
+    const image = initial >= 0 ? stages[initial].images[photo] : null;
+    // Out of the clicked photo, or a plain glide when opened from a button.
+    settle.current = playOpening(
+      box,
+      from,
+      image && imageLoader({ src: image.src, width: 1080 }),
+      image ? image.width / image.height : 1,
+    );
   }
+
+  // A click on a photo in the flight opens its notes, on that photo.
+  useEffect(() => {
+    const pick = (e: Event) => {
+      const { stage, photo, from } = (e as CustomEvent<PhotoPick>).detail;
+      openNotes(stage, photo, from);
+    };
+    window.addEventListener("flight:photo", pick);
+    return () => window.removeEventListener("flight:photo", pick);
+  }, []);
 
   return (
     <>
@@ -157,7 +188,8 @@ function Journey({ driverRef }: { driverRef: NonNullable<React.ContextType<typeo
         ))}
         <div className={s.overlay}>
           <div className={s.meter} aria-hidden />
-          <div className={s.caption} ref={caption}>
+          {/* No captions on screen: the flight tells it in pictures. Screen readers still get the story. */}
+          <div className="sr-only" ref={caption}>
             {index > 0 && <div className={s.kicker}>{scene.kicker ?? chapters[scene.chapter].label}</div>}
             <h1>{scene.line}</h1>
           </div>
@@ -209,11 +241,19 @@ function Journey({ driverRef }: { driverRef: NonNullable<React.ContextType<typeo
             {end && <a href="#workbench">Begin again ↑</a>}
           </div>
         </div>
-        <dialog className={s.notes} ref={dialog} aria-label="Workshop notes" onClose={() => setNotes(null)}>
-          <button type="button" className={s.close} onClick={() => dialog.current?.close()}>
+        <dialog
+          className={s.notes}
+          ref={dialog}
+          aria-label="Workshop notes"
+          onClose={() => {
+            settle.current();
+            setNotes(null);
+          }}
+        >
+          <button type="button" className={s.close} data-notes-reveal onClick={() => dialog.current?.close()}>
             Close ×
           </button>
-          {notes !== null && (notes >= 0 ? <ProcessDeck stages={stages} initial={notes} /> : <FinishNotes />)}
+          {notes !== null && (notes >= 0 ? <ProcessDeck stages={stages} initial={notes} initialPhoto={notesPhoto} /> : <FinishNotes />)}
         </dialog>
       </main>
     </>
@@ -224,7 +264,7 @@ function FinishNotes() {
   return (
     <div className={s.details}>
       {[spoon.favorite!, spoon.challenging!, spoon.impression!].map((note) => (
-        <div key={note.heading}>
+        <div key={note.heading} data-notes-reveal>
           <h2>{note.heading}</h2>
           {note.body.map((p) => (
             <p key={p}>{p}</p>
