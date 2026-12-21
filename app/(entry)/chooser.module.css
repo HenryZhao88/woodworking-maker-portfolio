@@ -112,17 +112,6 @@
   transform: translateY(110%);
 }
 
-.note {
-  margin: 0;
-  max-width: 24ch;
-  text-wrap: balance;
-  font-size: 13px;
-  line-height: 1.4;
-  text-align: center;
-  color: rgba(244, 238, 230, 0.42);
-  transition: color 0.4s ease, transform 0.6s var(--ease-out);
-}
-
 .pill:hover,
 .pill:focus-visible {
   color: var(--ink);
@@ -139,10 +128,6 @@
 .pill:hover .face + .face,
 .pill:focus-visible .face + .face {
   transform: translateY(0);
-}
-.option:has(.pill:hover, .pill:focus-visible) .note {
-  color: var(--tone);
-  transform: translateY(3px);
 }
 .pill:active {
   transform: translate(calc(var(--dx) * 16px), calc(var(--dy) * 12px)) scale(0.96);
@@ -164,7 +149,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pill, .roll, .note { transform: none !important; transition: color 0.2s ease; }
+  .pill, .roll { transform: none !important; transition: color 0.2s ease; }
   .fill { transition: none; }
   .face { transition: none; }
   .fun .pill:hover .fill { animation: none; }

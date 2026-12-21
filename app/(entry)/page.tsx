@@ -14,8 +14,8 @@ export default function Chooser() {
         <p>Henry Zhao, Woodworking, Fall 2026</p>
       </header>
       <nav className={styles.versions} aria-label="Portfolio versions">
-        <Pill href="/fun" label="Fun" note="Fly through the build in 3D." tone="fun" />
-        <Pill href={normalHome} prefetch={false} label="Normal" note="The full write‑up, photo by photo." tone="normal" />
+        <Pill href="/fun" label="Fun" tone="fun" />
+        <Pill href={normalHome} prefetch={false} label="Normal" tone="normal" />
       </nav>
     </main>
   );

@@ -7,7 +7,6 @@ import styles from "./chooser.module.css";
 type Props = {
   href: string;
   label: string;
-  note: string;
   tone: "fun" | "normal";
   prefetch?: boolean;
 };
@@ -16,9 +15,8 @@ type Props = {
  * A pill that leans toward the pointer, floods with color from wherever the pointer came in,
  * drains back out toward wherever it left, and rolls its label over on the way.
  */
-export function Pill({ href, label, note, tone, prefetch }: Props) {
+export function Pill({ href, label, tone, prefetch }: Props) {
   const ref = useRef<HTMLAnchorElement>(null);
-  const noteId = `${tone}-note`;
 
   // Where the pointer crossed the edge, as a percentage of the pill, so the fill grows from there.
   const mark = (e: React.PointerEvent<HTMLAnchorElement>) => {
@@ -53,7 +51,6 @@ export function Pill({ href, label, note, tone, prefetch }: Props) {
         href={href}
         prefetch={prefetch}
         className={styles.pill}
-        aria-describedby={noteId}
         onPointerEnter={mark}
         onPointerMove={lean}
         onPointerLeave={release}
@@ -66,9 +63,6 @@ export function Pill({ href, label, note, tone, prefetch }: Props) {
           </span>
         </span>
       </Link>
-      <p id={noteId} className={styles.note}>
-        {note}
-      </p>
     </div>
   );
 }
