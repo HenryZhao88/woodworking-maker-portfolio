@@ -139,6 +139,10 @@
     opacity: 0;
   }
 }
+/* Held clear while the camera flies into a photo, then dims in once it lands. */
+.notes[data-holding]::backdrop {
+  opacity: 0;
+}
 @media (prefers-reduced-motion: reduce) {
   .notes[open]::backdrop {
     transition: none;

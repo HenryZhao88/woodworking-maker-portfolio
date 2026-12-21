@@ -5,7 +5,6 @@ export type Rect = { left: number; top: number; width: number; height: number };
 // One curve for the whole move: it eases out of rest, picks up speed through the middle and
 // settles gently into place, like a camera operator's hand rather than a UI tween.
 const glide = "power3.inOut";
-const FLIGHT = 1.15;
 
 /** The box a `contain`ed image actually fills inside its frame. */
 function containedBox(img: HTMLImageElement, aspect: number): Rect {
@@ -19,26 +18,42 @@ function containedBox(img: HTMLImageElement, aspect: number): Rect {
   return { left: frame.left, top: frame.top + (frame.height - height) / 2, width: frame.width, height };
 }
 
+export type Opening = {
+  /** Where the notes' photo sits on screen, for the camera to land the flight's photo on. */
+  rect: Rect | null;
+  /** Reveal the notes around the photo once the camera has landed on it. */
+  play(): void;
+  /** Finish at once (the notes closed early). */
+  finish(): void;
+};
+
 /**
- * Open the notes. With `from` (a photo clicked in the flight), a copy of that photo lifts off
- * its place in the scene and flies into the notes' photo frame while the window gathers around
- * it; the text follows once it lands. Without it, the window itself glides in.
- * Returns a cleanup that finishes the animation at once.
+ * Open the notes. From a button, the window glides in straight away. From a photo in the flight
+ * (`landing`), the notes open invisible first, so the camera knows exactly where to bring the
+ * photo; once it is there, `play` lays the page's copy of the photo over the 3D one at the same
+ * size and spot, and the window, backdrop and words form around it.
  */
-export function playOpening(dialog: HTMLDialogElement, from: Rect | null, src: string | null, aspect: number) {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return () => {};
+export function prepareOpening(
+  dialog: HTMLDialogElement,
+  landing: boolean,
+  src: string | null,
+  aspect: number,
+): Opening {
+  const quiet = { rect: null, play() {}, finish() {} };
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return quiet;
   const target = dialog.querySelector<HTMLImageElement>("[data-stage-photo]");
-  const flies = !!(from && src && target && from.width > 4 && from.height > 4);
-  // The text, and the photo too when it isn't flying in on its own.
+  const holding = landing && !!src && !!target;
+  // The words, and the photo itself too when it isn't arriving from the flight.
   const body = [
     ...dialog.querySelectorAll<HTMLElement>("[data-notes-reveal]"),
-    ...(!flies && target ? [target.closest("figure")!.firstElementChild as HTMLElement] : []),
+    ...(!holding && target ? [target.closest("figure")!.firstElementChild as HTMLElement] : []),
   ];
-  const timeline = gsap.timeline();
+  const { backgroundColor, borderColor } = getComputedStyle(dialog);
+  const timeline = gsap.timeline({ paused: true });
   let copy: HTMLImageElement | null = null;
+  let rect: Rect | null = null;
 
   // The window's surface gathers in on its own, so anything inside it can stay fully opaque.
-  const { backgroundColor, borderColor } = getComputedStyle(dialog);
   timeline.fromTo(
     dialog,
     { backgroundColor: "rgba(13, 9, 11, 0)", borderColor: "rgba(255, 255, 255, 0)" },
@@ -46,33 +61,43 @@ export function playOpening(dialog: HTMLDialogElement, from: Rect | null, src: s
     0,
   );
 
-  if (flies && from && src && target) {
-    const to = containedBox(target, aspect);
+  if (holding && target && src) {
+    // The photo arrives from the flight, so it skips its own little rise-in (which would also
+    // throw off the measurement below by its 10px).
+    target.style.animation = "none";
+    rect = containedBox(target, aspect);
+    // Held invisible, backdrop and all, while the camera flies in.
+    dialog.dataset.holding = "";
+    gsap.set(dialog, { backgroundColor: "rgba(13, 9, 11, 0)", borderColor: "rgba(255, 255, 255, 0)" });
+    gsap.set([...body, target], { opacity: 0 });
+    // The same file the flight drew the photo from, so it is already loaded and shows at once.
     copy = document.createElement("img");
     copy.src = src;
     copy.alt = "";
-    // Inside the modal so it shares its top layer; fixed to the viewport, since the dialog itself
-    // is never transformed on this path.
     Object.assign(copy.style, {
       position: "fixed",
       zIndex: "10",
       margin: "0",
+      left: `${rect.left}px`,
+      top: `${rect.top}px`,
+      width: `${rect.width}px`,
+      height: `${rect.height}px`,
       objectFit: "cover",
       pointerEvents: "none",
-      boxShadow: "0 30px 90px #000a",
+      opacity: "0",
     });
     dialog.append(copy);
-    gsap.set(target, { opacity: 0 });
-    timeline
-      .fromTo(
-        copy,
-        { left: from.left, top: from.top, width: from.width, height: from.height, rotation: -2.5, borderRadius: 2 },
-        { left: to.left, top: to.top, width: to.width, height: to.height, rotation: 0, borderRadius: 0, duration: FLIGHT, ease: glide },
-        0,
-      )
-      .set(target, { opacity: 1 })
-      .to(copy, { opacity: 0, duration: 0.2, ease: "none" })
-      .call(() => copy?.remove());
+    // Over the 3D photo, to the pixel: a short crossfade hides the change of grading.
+    timeline.to(copy, { opacity: 1, duration: 0.3, ease: "power1.out" }, 0);
+    // Hand over to the page's own image once it has decoded.
+    const swap = () => {
+      gsap.set(target, { opacity: 1 });
+      gsap.to(copy, { opacity: 0, duration: 0.25, onComplete: () => copy?.remove() });
+    };
+    timeline.call(() => {
+      if (target.complete && target.naturalWidth) swap();
+      else target.addEventListener("load", swap, { once: true });
+    }, [], 0.9);
   } else {
     timeline.fromTo(
       dialog,
@@ -86,13 +111,22 @@ export function playOpening(dialog: HTMLDialogElement, from: Rect | null, src: s
     body,
     { opacity: 0, y: 18 },
     { opacity: 1, y: 0, duration: 0.7, ease: "power3.out", stagger: 0.07, clearProps: "opacity,transform" },
-    from ? FLIGHT * 0.72 : 0.3,
+    holding ? 0.25 : 0.3,
   );
+  if (!holding) timeline.play();
 
-  return () => {
-    timeline.progress(1).kill();
-    copy?.remove();
-    if (target) gsap.set(target, { clearProps: "opacity" });
-    gsap.set(dialog, { clearProps: "backgroundColor,borderColor,transform" });
+  return {
+    rect,
+    play() {
+      delete dialog.dataset.holding;
+      timeline.play();
+    },
+    finish() {
+      delete dialog.dataset.holding;
+      timeline.progress(1).kill();
+      copy?.remove();
+      gsap.set([...body, ...(target ? [target] : [])], { clearProps: "opacity,transform" });
+      gsap.set(dialog, { clearProps: "backgroundColor,borderColor,transform" });
+    },
   };
 }

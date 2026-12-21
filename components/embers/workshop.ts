@@ -108,10 +108,105 @@ function timber() {
   });
 }
 
+// A bar of light in the photo's plane, centred at (x, y) and turned by `angle`.
+function bar(length: number, thickness: number, material: THREE.Material, x: number, y: number, angle = 0) {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(length, thickness), material);
+  mesh.position.set(x, y, 0.03);
+  mesh.rotation.z = angle;
+  return mesh;
+}
+
+// A chevron pointing along +x with its tip at the origin.
+function chevron(size: number, thickness: number, material: THREE.Material) {
+  const group = new THREE.Group();
+  const reach = size / 2;
+  group.add(bar(size, thickness, material, -reach * Math.SQRT1_2, reach * Math.SQRT1_2, (3 * Math.PI) / 4));
+  group.add(bar(size, thickness, material, -reach * Math.SQRT1_2, -reach * Math.SQRT1_2, (-3 * Math.PI) / 4));
+  return group;
+}
+
+const glowing = (r: number, g: number, b: number, opacity: number) =>
+  new THREE.MeshBasicMaterial({
+    color: new THREE.Color(r, g, b),
+    transparent: true,
+    opacity,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+
+/**
+ * The frame that says "open me": glowing corner brackets and a fine outline around the photo,
+ * like the portal round the drilled block, and a pair of double chevrons either side pointing
+ * in. Brighter than white, so the bloom gives them their glow.
+ */
+function ornament(width: number, height: number) {
+  const group = new THREE.Group();
+  const lines = glowing(1.35, 0.12, 0.05, 0.85);
+  const outline = glowing(1.1, 0.08, 0.03, 0.32);
+  const arrows = glowing(1.5, 0.16, 0.06, 0.8);
+  const thin = 0.022;
+  const gap = 0.09;
+  const w = width / 2 + gap;
+  const h = height / 2 + gap;
+  group.add(bar(2 * w, thin * 0.7, outline, 0, h), bar(2 * w, thin * 0.7, outline, 0, -h));
+  group.add(bar(2 * h, thin * 0.7, outline, -w, 0, Math.PI / 2), bar(2 * h, thin * 0.7, outline, w, 0, Math.PI / 2));
+  const brackets = new THREE.Group();
+  const arm = Math.min(width, height) * 0.16;
+  const out = 0.22;
+  for (const sx of [-1, 1]) {
+    for (const sy of [-1, 1]) {
+      const cx = sx * (width / 2 + out);
+      const cy = sy * (height / 2 + out);
+      const corner = new THREE.Group();
+      corner.add(bar(arm, thin * 2, lines, cx - (sx * arm) / 2 + (sx * thin), cy));
+      corner.add(bar(arm, thin * 2, lines, cx, cy - (sy * arm) / 2 + (sy * thin), Math.PI / 2));
+      corner.userData.at = new THREE.Vector2(sx, sy);
+      brackets.add(corner);
+    }
+  }
+  group.add(brackets);
+  // The outline that bursts outward when the photo is picked.
+  const flare = glowing(2.4, 0.9, 0.45, 0);
+  const burst = new THREE.Group();
+  burst.add(bar(2 * w, thin * 1.4, flare, 0, h), bar(2 * w, thin * 1.4, flare, 0, -h));
+  burst.add(bar(2 * h, thin * 1.4, flare, -w, 0, Math.PI / 2), bar(2 * h, thin * 1.4, flare, w, 0, Math.PI / 2));
+  burst.visible = false;
+  group.add(burst);
+  const sides = [-1, 1].map((side) => {
+    const pair = new THREE.Group();
+    const near = chevron(0.34, thin * 2.2, arrows);
+    const far = chevron(0.26, thin * 1.8, arrows);
+    far.position.x = -0.26;
+    far.scale.setScalar(0.9);
+    pair.add(near, far);
+    // The left pair points right, the right pair points left: both at the photo.
+    pair.rotation.z = side < 0 ? 0 : Math.PI;
+    group.add(pair);
+    return pair;
+  });
+  return {
+    group,
+    brackets,
+    sides,
+    arrows,
+    lines,
+    outline,
+    burst,
+    flare,
+    width,
+    height,
+    rest: { lines: lines.color.clone(), outline: outline.color.clone() },
+  };
+}
+
+const hot = new THREE.Color(3.2, 2.1, 1.4);
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+// A sharp tap toward the photo and a soft float back out, over and over.
+const tap = (t: number) => 1 - Math.abs(Math.cos(t));
+
 // Which build photo a print shows: the stage, and the photo within it.
 export type PhotoRef = { stage: number; photo: number };
-/** A photo picked in the flight, with where it was on screen when clicked. */
-export type PhotoPick = PhotoRef & { from: { left: number; top: number; width: number; height: number } };
 
 // Project photos are actual surfaces in the flight path, with their original proportions.
 // Each one is tagged with the photo it shows, so a click on it can open that photo's notes.
@@ -132,7 +227,9 @@ function print(image: ProjectImage, height: number, loads: Promise<unknown>[], r
   );
   edge.position.z = -0.052;
   print.add(edge);
-  print.userData = { photo: ref, edge: edge.material };
+  const frame = ornament(width, height);
+  print.add(frame.group);
+  print.userData = { photo: ref, edge: edge.material, frame };
   return print;
 }
 
@@ -260,6 +357,54 @@ export function workshop(random: () => number, time: THREE.IUniform<number>, lit
       photo.rotation.set(0.033 * Math.sin(t), angle * 0.66 - 0.09, 0.045 * Math.cos(t * 0.6 + j));
       photo.scale.setScalar(mobile * (1 - sm(Math.abs(distance), 1, 1.4)));
     });
+    // The frames breathe at rest. Hovered, the brackets lock on and the arrows bounce at the
+    // photo; picked, the frame flashes, an outline bursts outward and the arrows shoot in.
+    for (const [j, photo] of [plan, frame, ...prints].entries()) {
+      const look = photo.userData.frame as ReturnType<typeof ornament>;
+      const { brackets, sides, arrows, lines, outline, burst, flare, width, rest } = look;
+      const hover = (photo.userData.hover as number) ?? 0;
+      const lock = (photo.userData.lock as number) ?? -1;
+      const press = (photo.userData.press as number) ?? -1;
+      const breath = 0.5 + 0.5 * Math.sin(t * 2.4 + j * 1.3);
+
+      // At rest the brackets hang loose, a little wide and turned; hovered, a spring snaps them
+      // square and tight, just past their mark.
+      const snap = (photo.userData.sight as number) ?? 0;
+      // Picked: they slam in against the photo and spring back.
+      const slam = press < 0 ? 0 : Math.exp(-press * 7) * Math.sin(Math.min(press * 18, Math.PI));
+      const spread = 0.26 * (1 - snap) - 0.2 * slam;
+      brackets.rotation.z = 0.13 * (1 - snap);
+      for (const corner of brackets.children) {
+        const at = corner.userData.at as THREE.Vector2;
+        corner.position.set(at.x * spread, at.y * spread, 0);
+      }
+
+      // The arrows tap at the photo, the inner one first and the outer one a beat behind.
+      const shoot = press < 0 ? 0 : clamp01(press / 0.22) ** 2;
+      const reach = width / 2 + 0.5 + (0.12 * breath + 0.1) * (1 - hover);
+      for (const [k, side] of sides.entries()) {
+        side.position.x = (k ? 1 : -1) * reach;
+        const [near, far] = side.children;
+        near.position.x = hover * 0.2 * tap(t * 6.5) + 0.9 * shoot;
+        far.position.x = -0.26 + hover * 0.2 * tap(t * 6.5 - 0.55) + 1.1 * shoot;
+      }
+      arrows.opacity = (0.45 + 0.35 * breath + 0.45 * hover) * (1 - shoot);
+
+      // The flash: the frame runs white-hot and cools back to red.
+      const flash = press < 0 ? 0 : Math.exp(-press * 5);
+      // A quick glint as it locks: rises over a few frames rather than switching on.
+      const glint = lock < 0 ? 0 : 0.6 * (lock * 12) * Math.exp(1 - lock * 12);
+      lines.color.lerpColors(rest.lines, hot, Math.max(flash, glint));
+      outline.color.lerpColors(rest.outline, hot, flash);
+      lines.opacity = 0.7 + 0.3 * Math.max(hover, flash);
+      outline.opacity = 0.32 + 0.6 * flash;
+
+      // The burst: an outline that rings outward and fades.
+      const ring = press < 0 ? 1 : clamp01(press / 0.55);
+      burst.visible = ring < 1;
+      burst.scale.setScalar(1 + 0.45 * (1 - (1 - ring) ** 3));
+      flare.opacity = 0.95 * (1 - ring) ** 1.5;
+    }
     spoon.visible = p > 6.8 && p < 18.8;
     spoon.position.set(0, 0.06 * Math.sin(t), -80);
     spoon.rotation.set(

@@ -324,6 +324,7 @@ export function mountScene(
       time,
       travel,
       speed,
+      still: { value: 0 },
     },
   });
   const composite = new THREE.Mesh(quad, finish);
@@ -364,6 +365,63 @@ export function mountScene(
       });
     });
   }
+  // Where the scroll rail put the camera last frame, before any zoom toward a photo.
+  let railZ = 10;
+  // The flight trails the scrollbar on a critically damped spring with a top speed: a hard
+  // flick of the wheel eases the camera up to speed and back down instead of lurching, and
+  // a long jump plays as a fast flight rather than a cut. RAIL_SPRING sets how tightly it
+  // follows (higher is tighter); RAIL_TOP is the fastest it moves, in story units a second,
+  // for a gap up to RAIL_REACH units. Longer gaps raise the limit in proportion, so rewinding
+  // the whole flight still takes seconds, not a minute.
+  const RAIL_SPRING = 6.5;
+  const RAIL_TOP = 3.6;
+  const RAIL_REACH = 4;
+  let railSpeed = 0;
+  let railStarted = false;
+  function follow(goal: number, elapsed: number) {
+    // Opening the page partway down (a chapter link) starts there instead of flying in.
+    if (!railStarted) {
+      railStarted = true;
+      position.value = goal;
+      return;
+    }
+    // Small fixed steps keep the spring stable on slow frames. A long stall (a hidden tab)
+    // is capped so the camera doesn't burn through the whole backlog in one frame.
+    let left = Math.min(elapsed, 0.25);
+    while (left > 0) {
+      const step = Math.min(left, 1 / 120);
+      left -= step;
+      const gap = goal - position.value;
+      const top = RAIL_TOP * Math.max(1, Math.abs(gap) / RAIL_REACH);
+      const pull = RAIL_SPRING * RAIL_SPRING * gap - 2 * RAIL_SPRING * railSpeed;
+      railSpeed = THREE.MathUtils.clamp(railSpeed + pull * step, -top, top);
+      position.value += railSpeed * step;
+    }
+    if (Math.abs(position.value - goal) < 0.0001 && Math.abs(railSpeed) < 0.001) {
+      position.value = goal;
+      railSpeed = 0;
+    }
+  }
+  // The camera then chases the pose the route asks for instead of sitting on it. At rest it
+  // holds tight; moving fast it loosens, so it rounds the sharp turns of the camera rail
+  // instead of whipping through them. The glowing line itself never moves.
+  const railEye = new THREE.Vector3();
+  const railTurn = new THREE.Quaternion();
+  let railReady = false;
+  function ease(dt: number) {
+    if (!railReady) {
+      railEye.copy(camera.position);
+      railTurn.copy(camera.quaternion);
+      railReady = true;
+      return;
+    }
+    const rate = THREE.MathUtils.lerp(16, 4.5, THREE.MathUtils.smoothstep(Math.abs(railSpeed), 0.4, RAIL_TOP));
+    const a = 1 - Math.exp(-rate * dt);
+    railEye.lerp(camera.position, a);
+    railTurn.slerp(camera.quaternion, a);
+    camera.position.copy(railEye);
+    camera.quaternion.copy(railTurn);
+  }
   let aperture = 1;
   let vertical = 0;
   let height = 1;
@@ -393,11 +451,12 @@ export function mountScene(
       }
       const distance = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
       const goal = THREE.MathUtils.clamp(window.scrollY / distance, 0, 1) * duration;
-      position.value = THREE.MathUtils.damp(previous, goal, 7.5, elapsed);
-      if (Math.abs(position.value - goal) < 0.0001) position.value = goal;
+      follow(goal, elapsed);
       renderStory(position.value, elapsed);
     } else {
       position.value = 0;
+      railSpeed = 0;
+      railReady = false;
     }
     const p = position.value;
     const d = emberDistance(p);
@@ -406,11 +465,12 @@ export function mountScene(
     offset.lerp(target, 1 - Math.exp(-5.5 * dt));
     const x = offset.x,
       y = offset.y;
-    const lastZ = camera.position.z;
+    const lastZ = railZ;
     let following = 0;
     if (tour) tour.world.visible = !!renderStory && p > 0.9;
     if (tour && renderStory) {
       following = tour.update(p, d, camera, offset, aperture, vertical);
+      ease(dt);
       lift(dt);
     }
     else {
@@ -418,6 +478,7 @@ export function mountScene(
       camera.lookAt(-x * 0.24, -y * 0.24 - vertical, 0);
     }
     const velocity = (Math.abs(lastZ - camera.position.z) + 3 * Math.abs(previous - p)) / Math.max(elapsed, 0.001);
+    railZ = camera.position.z;
     speed.value = renderStory ? THREE.MathUtils.damp(speed.value, Math.min(1, velocity / 26), 10, elapsed) : 0;
     // Widen the view in the turns and settle back to the original lens at each print.
     const fov = 53.13 + following * (5 + 11 * speed.value);
@@ -425,6 +486,7 @@ export function mountScene(
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
+    if (tour && renderStory) applyZoom(dt);
     filament.update(p, d, camera, canvas.height);
     focus.set(0.5 + (0.021 * x) / span.x, 0.5 + (0.021 * y) / span.y + vertical * 0.1);
     blocks.forEach(({ mesh, angle, r, z, rx, ry, rz }, i) => {
@@ -530,41 +592,44 @@ export function mountScene(
   const interactive = (target: EventTarget | null) =>
     target instanceof Element && !!target.closest("a, button, dialog, summary, input, select, textarea, label");
   function highlight() {
-    const next = photoAt(hover.x, hover.y);
-    if (next === lit) return;
+    // While the camera holds a photo, that photo stays lit (and the same size) under the notes.
+    const next = zoom.photo ?? photoAt(hover.x, hover.y);
+    const cursor = next && !zoom.photo ? "pointer" : "";
+    if (document.documentElement.style.cursor !== cursor) document.documentElement.style.cursor = cursor;
     lit = next;
-    document.documentElement.style.cursor = next ? "pointer" : "";
   }
   // Hovered photos ease forward: a touch larger, a touch brighter, the frame warming up.
   const restEdge = new THREE.Color(0xff6839);
   const warmEdge = new THREE.Color(0xffc79a);
   function lift(dt: number) {
     for (const photo of tour!.photos) {
+      // Seconds since the cursor landed on it, and since it was picked (-1 for neither).
+      photo.userData.lock = photo === lit ? Math.max(0, (photo.userData.lock ?? -1) + dt) : -1;
+      // The sight: a spring from loose (0) to locked on (1), underdamped so it snaps past and settles.
+      // It always moves from wherever it is, so flicking on and off never jumps.
+      {
+        const step = Math.min(dt, 1 / 30) / 2;
+        let x = photo.userData.sight ?? 0,
+          v = photo.userData.sightV ?? 0;
+        for (let k = 0; k < 2; k++) {
+          v += (170 * ((photo === lit ? 1 : 0) - x) - 15 * v) * step;
+          x += v * step;
+        }
+        photo.userData.sight = x;
+        photo.userData.sightV = v;
+      }
+      if ((photo.userData.press ?? -1) >= 0) photo.userData.press += dt;
       const h = (photo.userData.hover = THREE.MathUtils.damp(photo.userData.hover ?? 0, photo === lit ? 1 : 0, 6, dt));
+      const press = photo.userData.press ?? -1;
+      // Picked: it dips like a pressed button, then pops back up past its size and settles.
+      const pop = press < 0 ? 1 : 1 - 0.07 * Math.exp(-press * 6) * Math.cos(press * 14);
+      photo.scale.multiplyScalar(pop);
       if (h < 1e-4) continue;
       const eased = h * h * (3 - 2 * h);
       photo.scale.multiplyScalar(1 + 0.05 * eased);
       (photo.material as THREE.MeshBasicMaterial).color.setScalar(1 + 0.14 * eased);
       (photo.userData.edge as THREE.MeshBasicMaterial).color.lerpColors(restEdge, warmEdge, eased);
     }
-  }
-  // Where a photo sits on screen, so the notes can open out of it.
-  const corner = new THREE.Vector3();
-  function screenRect(photo: THREE.Mesh) {
-    const box = canvas.getBoundingClientRect();
-    const { min, max } = photo.geometry.boundingBox ?? (photo.geometry.computeBoundingBox(), photo.geometry.boundingBox!);
-    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
-    for (const [x, y] of [[min.x, min.y], [max.x, min.y], [min.x, max.y], [max.x, max.y]]) {
-      corner.set(x, y, 0);
-      photo.localToWorld(corner).project(camera);
-      const sx = box.left + ((corner.x + 1) / 2) * box.width;
-      const sy = box.top + ((1 - corner.y) / 2) * box.height;
-      left = Math.min(left, sx);
-      right = Math.max(right, sx);
-      top = Math.min(top, sy);
-      bottom = Math.max(bottom, sy);
-    }
-    return { left, top, width: right - left, height: bottom - top };
   }
   function track(e: PointerEvent) {
     if (e.type === "pointerdown") hover.down = { x: e.clientX, y: e.clientY };
@@ -575,11 +640,98 @@ export function mountScene(
   function choose(e: MouseEvent) {
     // A drag or a tap on the page's own controls isn't a pick.
     if (interactive(e.target) || Math.hypot(e.clientX - hover.down.x, e.clientY - hover.down.y) > 8) return;
+    if (zoom.to) return;
     const photo = photoAt(e.clientX, e.clientY) as THREE.Mesh | null;
-    if (photo)
-      window.dispatchEvent(
-        new CustomEvent("flight:photo", { detail: { ...photo.userData.photo, from: screenRect(photo) } }),
-      );
+    if (!photo) return;
+    zoom.photo = photo;
+    photo.userData.press = 0;
+    zoom.to = 1;
+    zoom.sent = false;
+    zoom.rect = null;
+    // The notes open unseen and answer at once with "flight:frame": where their photo will sit.
+    window.dispatchEvent(new CustomEvent("flight:photo", { detail: { ...photo.userData.photo } }));
+  }
+
+  // Clicking a photo flies the camera in until the photo fills most of the frame, square on,
+  // on a slow-fast-slow curve; then the notes open out of it. Closing them flies back out to
+  // wherever the scroll left the camera.
+  type Rect = { left: number; top: number; width: number; height: number };
+  const zoom = { photo: null as THREE.Mesh | null, t: 0, to: 0, sent: false, rect: null as Rect | null };
+  const ZOOM_TIME = 0.95;
+  const zoomAt = new THREE.Vector3();
+  const zoomFace = new THREE.Vector3();
+  const zoomUp = new THREE.Vector3();
+  const zoomEye = new THREE.Vector3();
+  const zoomSize = new THREE.Vector3();
+  const zoomTurn = new THREE.Quaternion();
+  const zoomLook = new THREE.Matrix4();
+  const toCamera = new THREE.Vector3();
+  const zoomSide = new THREE.Vector3();
+  const zoomMiddle = new THREE.Vector3();
+  const glide = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2);
+  function letGo() {
+    zoom.to = 0;
+  }
+  function frameAt(e: Event) {
+    zoom.rect = (e as CustomEvent<Rect | null>).detail;
+  }
+  function landed() {
+    if (zoom.sent) return;
+    zoom.sent = true;
+    window.dispatchEvent(new Event("flight:landed"));
+  }
+  function applyZoom(dt: number) {
+    const photo = zoom.photo;
+    if (!photo) return;
+    // A photo that scrolls out of the flight mid-zoom lets the camera go; the notes still open.
+    if (zoom.to && !shown(photo)) {
+      zoom.to = 0;
+      landed();
+    }
+    zoom.t = THREE.MathUtils.clamp(zoom.t + (zoom.to ? dt : -dt) / ZOOM_TIME, 0, 1);
+    if (!zoom.to && zoom.t === 0) {
+      // Back where it started: the arrows return for the next pick.
+      photo.userData.press = -1;
+      zoom.photo = null;
+      finish.uniforms.still.value = 0;
+      return;
+    }
+    const e = glide(zoom.t);
+    photo.updateWorldMatrix(true, false);
+    photo.getWorldPosition(zoomAt);
+    photo.getWorldQuaternion(zoomTurn);
+    photo.getWorldScale(zoomSize);
+    zoomFace.set(0, 0, 1).applyQuaternion(zoomTurn);
+    if (zoomFace.dot(toCamera.subVectors(camera.position, zoomAt)) < 0) zoomFace.negate();
+    zoomUp.set(0, 1, 0).applyQuaternion(zoomTurn);
+    zoomSide.crossVectors(zoomUp, zoomFace).normalize();
+    const box = photo.geometry.boundingBox ?? (photo.geometry.computeBoundingBox(), photo.geometry.boundingBox!);
+    box.getCenter(zoomMiddle);
+    photo.localToWorld(zoomMiddle);
+    const tall = (box.max.y - box.min.y) * zoomSize.y;
+    const wide = (box.max.x - box.min.x) * zoomSize.x;
+    const slope = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    // Square on, at the distance and offset that put the photo exactly over the notes' copy of
+    // it. Without a spot from the notes, centred and filling most of the frame.
+    const screen = canvas.getBoundingClientRect();
+    const rect = zoom.rect;
+    const distance = rect
+      ? (tall * screen.height) / (2 * slope * rect.height)
+      : Math.max(tall / (2 * slope * 0.74), wide / (2 * slope * camera.aspect * 0.74));
+    const across = rect ? ((rect.left + rect.width / 2 - screen.left) / screen.width) * 2 - 1 : 0;
+    const down = rect ? 1 - ((rect.top + rect.height / 2 - screen.top) / screen.height) * 2 : 0;
+    zoomEye
+      .copy(zoomMiddle)
+      .addScaledVector(zoomFace, distance)
+      .addScaledVector(zoomSide, -across * distance * slope * camera.aspect)
+      .addScaledVector(zoomUp, -down * distance * slope);
+    camera.position.lerp(zoomEye, e);
+    zoomLook.lookAt(zoomEye, toCamera.copy(zoomEye).sub(zoomFace), zoomUp);
+    camera.quaternion.slerp(zoomTurn.setFromRotationMatrix(zoomLook), e);
+    camera.updateMatrixWorld();
+    // The glass flattens as it lands, so what is on screen is exactly where the page put its copy.
+    finish.uniforms.still.value = e;
+    if (zoom.to && zoom.t === 1) landed();
   }
 
   function move(e: PointerEvent) {
@@ -629,6 +781,8 @@ export function mountScene(
     window.addEventListener("pointerup", release);
     window.addEventListener("pointercancel", leave);
     window.addEventListener("click", choose);
+    window.addEventListener("flight:release", letGo);
+    window.addEventListener("flight:frame", frameAt);
     document.documentElement.addEventListener("pointerleave", leave);
   }
   document.addEventListener("visibilitychange", activity);
@@ -643,6 +797,8 @@ export function mountScene(
     window.removeEventListener("pointerup", release);
     window.removeEventListener("pointercancel", leave);
     window.removeEventListener("click", choose);
+    window.removeEventListener("flight:release", letGo);
+    window.removeEventListener("flight:frame", frameAt);
     document.documentElement.style.cursor = "";
     document.documentElement.removeEventListener("pointerleave", leave);
     document.removeEventListener("visibilitychange", activity);

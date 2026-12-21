@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { FlightContext } from "@/components/embers/EmberField";
-import type { PhotoPick } from "@/components/embers/workshop";
+import type { PhotoRef } from "@/components/embers/workshop";
 import imageLoader from "@/lib/imageLoader";
-import { playOpening, type Rect } from "./opening";
+import { prepareOpening, type Opening } from "./opening";
 import { chapters, duration, photoStops } from "@/components/embers/timeline";
 import { getProject } from "@/content/projects";
 import { ChapterNav } from "./ChapterNav";
@@ -98,7 +98,7 @@ function Journey({ driverRef }: { driverRef: NonNullable<React.ContextType<typeo
   const [notes, setNotes] = useState<number | null>(null);
   const [notesPhoto, setNotesPhoto] = useState(0);
   // Finishes the opening animation early (when the notes close mid-flight).
-  const settle = useRef<() => void>(() => {});
+  const opening = useRef<Opening | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const caption = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLElement>(null);
@@ -138,7 +138,7 @@ function Journey({ driverRef }: { driverRef: NonNullable<React.ContextType<typeo
     };
   }, [driverRef]);
 
-  function openNotes(initial: number, photo = 0, from: Rect | null = null) {
+  function openNotes(initial: number, photo = 0, landing = false) {
     const box = dialog.current;
     if (!box || box.open) return;
     // Render the notes now, so the opening can measure where the photo lands.
@@ -148,23 +148,30 @@ function Journey({ driverRef }: { driverRef: NonNullable<React.ContextType<typeo
     });
     box.showModal();
     const image = initial >= 0 ? stages[initial].images[photo] : null;
-    // Out of the clicked photo, or a plain glide when opened from a button.
-    settle.current = playOpening(
+    // Around the photo the camera lands on, or a plain glide when opened from a button.
+    opening.current = prepareOpening(
       box,
-      from,
+      landing,
       image && imageLoader({ src: image.src, width: 1080 }),
       image ? image.width / image.height : 1,
     );
+    // Tell the camera where to bring the photo: exactly onto the notes' copy of it.
+    if (landing) window.dispatchEvent(new CustomEvent("flight:frame", { detail: opening.current.rect }));
   }
 
-  // A click on a photo in the flight opens its notes, on that photo.
+  // A click on a photo in the flight opens its notes, on that photo, once the camera lands on it.
   useEffect(() => {
     const pick = (e: Event) => {
-      const { stage, photo, from } = (e as CustomEvent<PhotoPick>).detail;
-      openNotes(stage, photo, from);
+      const { stage, photo } = (e as CustomEvent<PhotoRef>).detail;
+      openNotes(stage, photo, true);
     };
+    const landed = () => opening.current?.play();
     window.addEventListener("flight:photo", pick);
-    return () => window.removeEventListener("flight:photo", pick);
+    window.addEventListener("flight:landed", landed);
+    return () => {
+      window.removeEventListener("flight:photo", pick);
+      window.removeEventListener("flight:landed", landed);
+    };
   }, []);
 
   return (
@@ -246,8 +253,11 @@ function Journey({ driverRef }: { driverRef: NonNullable<React.ContextType<typeo
           ref={dialog}
           aria-label="Workshop notes"
           onClose={() => {
-            settle.current();
+            opening.current?.finish();
+            opening.current = null;
             setNotes(null);
+            // Fly the camera back out of the photo it zoomed into.
+            window.dispatchEvent(new Event("flight:release"));
           }}
         >
           <button type="button" className={s.close} data-notes-reveal onClick={() => dialog.current?.close()}>

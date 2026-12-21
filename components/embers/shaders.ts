@@ -247,6 +247,9 @@ uniform vec2 drag;
 uniform float speed;
 uniform float time;
 uniform float travel;
+// 1 while the camera holds a photo for the notes: the glass goes flat and true, so the photo on
+// screen lines up with the page's copy of it to the pixel.
+uniform float still;
 ${NOISE}
 
 void main() {
@@ -256,17 +259,17 @@ void main() {
   // A wide lens bulges a little toward the edges. Scaled so the corners stay put.
   vec2 corner = .5*span;
   float c2 = dot(corner,corner);
-  vec2 bent = p*(1.+.055*r2+.033*r2*r2)/(1.+.055*c2+.033*c2*c2);
+  vec2 bent = mix(p*(1.+.055*r2+.033*r2*r2)/(1.+.055*c2+.033*c2*c2), p, still);
   // The air between the lens and the scene is never quite still.
   vec2 shimmer = vec2(vnoise(p*2.1+vec2(time*.11,0.)), vnoise(p*2.1+vec2(19.1,7.3-time*.09)))-.5;
   shimmer += .4*(vec2(vnoise(p*8.5+vec2(0.,time*.55)), vnoise(p*8.5+vec2(5.,2.+time*.5)))-.5);
-  bent += shimmer*.003;
+  bent += shimmer*.003*(1.-still);
   vec2 d = (vUv - pointer)*span;
-  float lens = exp(-dot(d,d)*170.);
-  vec2 wake = (texture2D(ripples,vUv).rg * 255. - 128.) / 127.;
+  float lens = exp(-dot(d,d)*170.)*(1.-still);
+  vec2 wake = (texture2D(ripples,vUv).rg * 255. - 128.) / 127. * (1.-still);
   vec2 uv = bent/span + .5 - (wake*.044 + (d*.32 + drag*.56)*lens) / span;
   // Red and blue part a little at the centre and a lot at the edges.
-  vec2 split = bent*(.001 + .0075*r2) + wake*.002/span;
+  vec2 split = (bent*(.001 + .0075*r2) + wake*.002/span)*(1.-still);
   // The frame holds light past white. Clip it here as the display would, and
   // let the excess come back through the bloom.
   vec3 c = min(texture2D(frame, uv).rgb, 1.);
